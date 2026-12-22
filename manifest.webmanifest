@@ -1,0 +1,25 @@
+{
+  "name": "Mini-LLM 原理实验室",
+  "short_name": "Mini-LLM",
+  "description": "在手机与电脑上从零训练、透视并拆解一个真实迷你大语言模型（GPT）。",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#f4f6fa",
+  "theme_color": "#2563eb",
+  "icons": [
+    {
+      "src": "./icons/icon-180.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

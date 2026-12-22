@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#2563eb">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Mini-LLM">
+  <title>Mini-LLM 原理实验室 · 迷你大语言模型</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" href="./icons/icon-180.png">
+  <link rel="stylesheet" href="./css/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-dot" id="liveDot" aria-hidden="true"></span>
+        <div>
+          <h1 class="brand-title">Mini-LLM 原理实验室</h1>
+          <div class="brand-sub" id="brandSub">真实迷你 GPT · 浏览器本地运行</div>
+        </div>
+      </div>
+      <div class="status-pill" id="statusPill">Step 0 · 未训练</div>
+    </div>
+  </header>
+
+  <nav class="tabbar" aria-label="主导航">
+    <button type="button" class="tab-btn is-active" data-tab="train">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17l5-5 4 4 7-9" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 20h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      <span>训练</span>
+    </button>
+    <button type="button" class="tab-btn" data-tab="xray">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2.1"/><path d="M20 20l-3.8-3.8" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/><path d="M8 11h6M11 8v6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
+      <span>透视</span>
+    </button>
+    <button type="button" class="tab-btn" data-tab="generate">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span>生成</span>
+    </button>
+    <button type="button" class="tab-btn" data-tab="labs">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6M10 3v5.5L5.2 17.6A2 2 0 0 0 7 20.5h10a2 2 0 0 0 1.8-2.9L14 8.5V3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span>实验</span>
+    </button>
+  </nav>
+
+  <main class="main-wrap">
+    <!-- ==================== TAB 1: 训练 ==================== -->
+    <section class="tab-panel is-active" id="panel-train">
+      <div class="card">
+        <div class="card-head">
+          <h2>① 选择学习语料</h2>
+          <span class="badge" id="corpusBadge">词表 0 字</span>
+        </div>
+        <div class="pill-group" id="datasetPills"></div>
+        <p class="hint-text" id="datasetDesc"></p>
+
+        <div id="customCorpusBox" class="custom-box is-hidden">
+          <label class="field-label" for="customTextInput">贴入你想让小模型学的任意文字（建议 100~800 字，有重复句式效果最好）：</label>
+          <textarea id="customTextInput" class="text-area" rows="5" placeholder="例如贴入几段歌词、顺口溜、或者你自己写的短故事..."></textarea>
+          <div class="custom-actions">
+            <span class="hint-small" id="customTextStats"></span>
+            <button type="button" class="btn btn-sm btn-primary" id="applyCustomBtn">应用这段语料并重建模型</button>
+          </div>
+          <div class="alert-box is-hidden" id="corpusErrorBox"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>② 从零训练这个迷你 GPT</h2>
+          <span class="badge badge-blue" id="paramBadge">0 参数</span>
+        </div>
+        <div class="cta-grid">
+          <button type="button" class="btn btn-primary" id="toggleTrainBtn">▶ 开始训练</button>
+          <button type="button" class="btn btn-accent" id="fast200Btn">⚡ 快进 200 步</button>
+          <button type="button" class="btn btn-secondary" id="stepOnceBtn">单步 +1</button>
+          <button type="button" class="btn btn-ghost" id="resetModelBtn">↺ 重置随机权重</button>
+        </div>
+
+        <div class="metrics-grid">
+          <div class="metric-box">
+            <span class="metric-label">训练步数</span>
+            <strong class="metric-val mono" id="metricStep">0</strong>
+          </div>
+          <div class="metric-box">
+            <span class="metric-label">当前 Loss（越小越准）</span>
+            <strong class="metric-val mono" id="metricLoss">—</strong>
+          </div>
+          <div class="metric-box">
+            <span class="metric-label">速度</span>
+            <strong class="metric-val mono" id="metricSpeed">—</strong>
+          </div>
+        </div>
+
+        <div class="chart-wrap">
+          <canvas id="lossCanvas" aria-label="训练 Loss 下降曲线"></canvas>
+        </div>
+        <p class="hint-small">💡 交叉熵 Loss 衡量模型猜下一个字有多“吃惊”：刚初始化大约是 <b>ln(词表大小)</b>，掉到 <b>0.5 以下</b> 时就已经能顺畅续写语料规律。</p>
+      </div>
+
+      <details class="card accordion" id="archAccordion">
+        <summary class="accordion-sum">
+          <span>③ 模型架构与“破坏性实验”开关</span>
+          <span class="badge" id="ablationSummaryBadge">标准完整 GPT</span>
+        </summary>
+        <div class="accordion-body">
+          <div class="ablation-grid">
+            <label class="toggle-card">
+              <div>
+                <strong>位置编码 (Pos Emb)</strong>
+                <p>告诉模型每个字排第几位。关掉试试看它变成“字序盲”。</p>
+              </div>
+              <input type="checkbox" id="togglePosEmb" checked>
+            </label>
+            <label class="toggle-card">
+              <div>
+                <strong>因果掩码 (Causal Mask)</strong>
+                <p>禁止偷看后面的字。关掉后 Loss 会作弊暴跌，但生成彻底翻车！</p>
+              </div>
+              <input type="checkbox" id="toggleCausalMask" checked>
+            </label>
+            <label class="toggle-card">
+              <div>
+                <strong>残差连接 (Residual)</strong>
+                <p>高速公路 x + sublayer(x)，保护原信息和梯度回传。</p>
+              </div>
+              <input type="checkbox" id="toggleResidual" checked>
+            </label>
+          </div>
+
+          <div class="select-grid">
+            <label class="select-field">
+              <span>隐藏维度 d_model</span>
+              <select id="selectDModel">
+                <option value="16">16（极速 · ~1万参）</option>
+                <option value="24" selected>24（推荐 · ~2万参）</option>
+                <option value="32">32（精细 · ~3.5万参）</option>
+              </select>
+            </label>
+            <label class="select-field">
+              <span>注意力头数 n_heads</span>
+              <select id="selectNHeads">
+                <option value="1">1 头</option>
+                <option value="2">2 头</option>
+                <option value="4" selected>4 头（推荐）</option>
+              </select>
+            </label>
+            <label class="select-field">
+              <span>层数 n_layers</span>
+              <select id="selectNLayers">
+                <option value="1">1 层（极速）</option>
+                <option value="2" selected>2 层（推荐）</option>
+              </select>
+            </label>
+            <label class="select-field">
+              <span>学习率 lr</span>
+              <select id="selectLr">
+                <option value="0.005">0.005（稳健）</option>
+                <option value="0.01" selected>0.01（推荐）</option>
+                <option value="0.02">0.02（激进）</option>
+              </select>
+            </label>
+          </div>
+          <div class="storage-row">
+            <button type="button" class="btn btn-sm btn-secondary" id="saveWeightsBtn">💾 暂存权重到本机</button>
+            <button type="button" class="btn btn-sm btn-ghost" id="loadWeightsBtn">📂 恢复已存权重</button>
+          </div>
+          <p class="hint-small" id="storageFeedback">更改架构参数会自动重置权重并重新开始，方便公平对比。</p>
+        </div>
+      </details>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>④ 成长对比时间轴</h2>
+          <button type="button" class="btn btn-xs btn-secondary" id="captureSnapBtn">📸 拍快照</button>
+        </div>
+        <p class="hint-small">自动用同一个开头（<b id="timelinePromptLabel"></b>）记录 Step 0 → 50 → 150 → 300 的续写进化，肉眼见证模型从乱码变通顺：</p>
+        <div id="timelineList" class="timeline-list"></div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: 透视 (X-Ray) ==================== -->
+    <section class="tab-panel" id="panel-xray">
+      <div class="card">
+        <div class="card-head">
+          <h2>🔬 输入一句话，透视模型内部</h2>
+          <span class="badge" id="xrayStepBadge">Step 0</span>
+        </div>
+        <div class="prompt-row">
+          <input type="text" id="xrayPromptInput" class="text-input" placeholder="输入一小段提示词..." autocomplete="off">
+          <button type="button" class="btn btn-sm btn-primary" id="xrayRunBtn">透视</button>
+        </div>
+        <div class="chip-row" id="xrayPromptChips"></div>
+        <div class="alert-box is-hidden" id="xrayNoticeBox"></div>
+      </div>
+
+      <!-- Station 1 -->
+      <div class="card station-card">
+        <div class="station-head">
+          <span class="station-num">1</span>
+          <div>
+            <h3>分词与词向量 (Token + Position Embedding)</h3>
+            <p class="hint-small">文字先查表变成整数 ID，再各自取出词向量（语义）+ 位置向量（顺序）相加。点选任意字查看它的数字指纹：</p>
+          </div>
+        </div>
+        <div class="token-strip" id="xrayTokenStrip"></div>
+        <div class="vec-stack">
+          <div id="vecTokBox"></div>
+          <div class="vec-op">+</div>
+          <div id="vecPosBox"></div>
+          <div class="vec-op">=</div>
+          <div id="vecSumBox"></div>
+        </div>
+        <div class="similar-box" id="xraySimilarBox"></div>
+      </div>
+
+      <!-- Station 2 -->
+      <div class="card station-card">
+        <div class="station-head">
+          <span class="station-num">2</span>
+          <div>
+            <h3>多头因果自注意力 (Self-Attention: Q / K / V)</h3>
+            <p class="hint-small">每个字用 Q 去匹配前面所有字的 K，算出的权重决定该从哪些字把信息 V 搬过来。</p>
+          </div>
+        </div>
+        <div class="attn-controls">
+          <div class="seg-group" id="xrayLayerTabs"></div>
+          <div class="seg-group" id="xrayHeadTabs"></div>
+          <div class="seg-group" id="xrayViewTabs">
+            <button type="button" class="seg-btn is-active" data-view="arcs">弧线连线</button>
+            <button type="button" class="seg-btn" data-view="heatmap">矩阵热力图</button>
+          </div>
+        </div>
+        <div id="xrayMaskPill" class="mask-banner"></div>
+        <div id="xrayAttnContainer"></div>
+      </div>
+
+      <!-- Station 3 -->
+      <div class="card station-card">
+        <div class="station-head">
+          <span class="station-num">3</span>
+          <div>
+            <h3>前馈加工与残差连接 (MLP & Residual)</h3>
+            <p class="hint-small">注意力负责“跨字搬运线索”，MLP 负责“在每个字内部 4 倍升维加工”，残差把增量安全叠回原向量：</p>
+          </div>
+        </div>
+        <div id="xrayDeltaContainer"></div>
+      </div>
+
+      <!-- Station 4 -->
+      <div class="card station-card">
+        <div class="station-head">
+          <span class="station-num">4</span>
+          <div>
+            <h3>预测下一个字 (Logits → Softmax 采样分布)</h3>
+            <p class="hint-small">只取最后一个字的最终向量映射回词表打分。拖动下方滑块，<b>即时观察概率如何重排</b>：</p>
+          </div>
+        </div>
+        <div class="slider-grid">
+          <label class="slider-field">
+            <div class="slider-head"><span>温度 Temperature</span><strong class="mono" id="xrayTempVal">0.80</strong></div>
+            <input type="range" id="xrayTempSlider" min="0.1" max="2.0" step="0.05" value="0.8">
+          </label>
+          <label class="slider-field">
+            <div class="slider-head"><span>Top-K 截断</span><strong class="mono" id="xrayTopKVal">8</strong></div>
+            <input type="range" id="xrayTopKSlider" min="1" max="20" step="1" value="8">
+          </label>
+        </div>
+        <div id="xrayProbContainer"></div>
+      </div>
+
+      <!-- Station 5 -->
+      <details class="card accordion">
+        <summary class="accordion-sum">
+          <span>⑤ 最近一次反向传播梯度强度（学习信号）</span>
+          <span class="badge">Backprop</span>
+        </summary>
+        <div class="accordion-body">
+          <p class="hint-small">训练时猜错的 Loss 会顺着链式法则把“责任”分摊回每一层参数，柱子越长代表这一步更新力度越大：</p>
+          <div id="xrayGradContainer"></div>
+        </div>
+      </details>
+    </section>
+
+    <!-- ==================== TAB 3: 生成 ==================== -->
+    <section class="tab-panel" id="panel-generate">
+      <div class="card">
+        <div class="card-head">
+          <h2>✍️ 自回归逐字生成</h2>
+          <span class="badge" id="genStepBadge">Step 0</span>
+        </div>
+        <p class="hint-small">大语言模型写文章的秘密就是死循环：<b>预测 1 个字 → 拼到末尾 → 再把整段话送回模型预测下 1 个字</b>。</p>
+        <div class="prompt-row">
+          <input type="text" id="genPromptInput" class="text-input" placeholder="输入开头..." autocomplete="off">
+        </div>
+        <div class="chip-row" id="genPromptChips"></div>
+        <div class="alert-box is-hidden" id="genNoticeBox"></div>
+
+        <div class="slider-grid">
+          <label class="slider-field">
+            <div class="slider-head"><span>温度 Temperature</span><strong class="mono" id="genTempVal">0.80</strong></div>
+            <input type="range" id="genTempSlider" min="0.1" max="2.0" step="0.05" value="0.8">
+          </label>
+          <label class="slider-field">
+            <div class="slider-head"><span>Top-K 候选</span><strong class="mono" id="genTopKVal">8</strong></div>
+            <input type="range" id="genTopKSlider" min="1" max="20" step="1" value="8">
+          </label>
+          <label class="slider-field">
+            <div class="slider-head"><span>自动续写字数</span><strong class="mono" id="genMaxLenVal">28</strong></div>
+            <input type="range" id="genMaxLenSlider" min="8" max="80" step="4" value="28">
+          </label>
+        </div>
+
+        <div class="cta-grid">
+          <button type="button" class="btn btn-primary" id="genOneStepBtn">➕ 单步吐 1 字</button>
+          <button type="button" class="btn btn-accent" id="genAutoBtn">✨ 自动续写</button>
+          <button type="button" class="btn btn-ghost" id="genResetBtn">清空续写</button>
+          <button type="button" class="btn btn-secondary" id="genInspectBtn">🔬 把这段送去透视</button>
+        </div>
+
+        <div class="gen-stage" id="genStage" aria-live="polite">
+          <span class="gen-prompt" id="genPromptSpan"></span><span class="gen-output" id="genOutputSpan"></span><span class="gen-cursor">▍</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>🎯 刚刚吐出的这一字，是怎么抽出来的？</h2>
+          <span class="badge" id="genLastCharBadge">等待生成</span>
+        </div>
+        <p class="hint-small">每次点「单步吐 1 字」，下面都会定格这一步的 Top-8 候选概率分布，并标出实际抽中的那一签：</p>
+        <div id="genLastProbContainer"></div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 4: 实验与代码 ==================== -->
+    <section class="tab-panel" id="panel-labs">
+      <div class="card intro-banner">
+        <h2>🧪 6 个“先预测，再验证”动手实验</h2>
+        <p class="hint-text">每张卡片对应大语言模型的一条根原理：先凭直觉选一个猜测，再一键载入实验配置亲眼跑出结果，记忆最牢！</p>
+      </div>
+      <div id="labsContainer" class="labs-list"></div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>💻 代码对照地图（1:1 同构 PyTorch）</h2>
+          <span class="badge">python/mini_gpt.py</span>
+        </div>
+        <p class="hint-small">你在手机上点的每一个按钮，都和电脑端 <code>python/mini_gpt.py</code>（约 140 行）完全一一对应。点开即可直接阅读核心代码：</p>
+        <div id="codeMapContainer" class="codemap-list"></div>
+      </div>
+    </section>
+  </main>
+
+  <script src="./js/datasets.js"></script>
+  <script src="./js/tensor.js"></script>
+  <script src="./js/model.js"></script>
+  <script src="./js/visuals.js"></script>
+  <script src="./js/labs.js"></script>
+  <script src="./js/app.js"></script>
+</body>
+</html>
